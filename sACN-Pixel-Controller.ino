@@ -1,7 +1,8 @@
 //Ethernet
 #include <QNEthernet.h>
 using namespace qindesign::network;
-EthernetUDP Udp;
+EthernetUDP Udp1;
+EthernetUDP Udp2;
 
 #include <OSCMessage.h>
 OSCMessage msg;
@@ -18,13 +19,12 @@ IPAddress gateway(10, 101, 1, 100); // Gateway address of your device
 IPAddress subnet(255, 255, 0, 0); // Subnet mask of your device
 
 #define MY_IP             10,32,74,144
-
 #define UDP_INCOMING_PORT 8888
-
 #define SUBNET            255,255,252,0
 
 //EthernetUDP sacn;
-Receiver recv(Udp); // universe 1
+Receiver recv1(Udp1); // universe 1
+Receiver recv2(Udp2); // universe 2
 
 // Pin Definitions
 const uint8_t clock_0 = 12;
@@ -37,16 +37,22 @@ const uint8_t networkActivityIndicatorPin = 9;
 const uint8_t statusPixelPin = 23;
 
 uint8_t dmxBuffer[512];
+uint8_t dmxBuffer2[512];
+
+bool received1 = false;
+bool received2 = false;
+
 
 Adafruit_NeoPixel pixel(1, statusPixelPin, NEO_GRB + NEO_KHZ800);
 Adafruit_NeoPixel pixelStrip(170, clock_0, NEO_GRB + NEO_KHZ800);
 
 void dmxReceived() {
-  recv.dmx(dmxBuffer);
+  recv1.dmx(dmxBuffer);
+  //received1 = true;
 
-  // uint8_t r = recv.dmx(1);
-  // uint8_t g = recv.dmx(2);
-  // uint8_t b = recv.dmx(3);
+  // uint8_t r = recv1.dmx(1);
+  // uint8_t g = recv1.dmx(2);
+  // uint8_t b = recv1.dmx(3);
 
   uint8_t r = dmxBuffer[0];
   uint8_t g = dmxBuffer[1];
@@ -69,17 +75,41 @@ void dmxReceived() {
   pixel.show();
 }
 
+void dmxReceived2() {
+  recv2.dmx(dmxBuffer2);
+  received2 = true;
+
+  for (int i = 0; i < 170; i++) {
+    pixelStrip.setPixelColor(i+170, pixelStrip.Color(dmxBuffer2[i*3], dmxBuffer2[i*3+1], dmxBuffer2[i*3+2]));
+  }
+  pixelStrip.show();
+}
+
 void newSource() {
 	Serial.print("new soure name: ");
-	Serial.println(recv.name());
+	Serial.println(recv1.name());
+}
+
+void newSource2() {
+	Serial.print("new soure name: ");
+	Serial.println(recv2.name());
 }
 
 void framerate() {
-  Serial.print("Framerate fps: ");
-  Serial.println(recv.framerate());
+  Serial.print("Framerate 1 fps: ");
+  Serial.println(recv1.framerate());
+}
+
+void framerate2() {
+  Serial.print("Framerate 2 fps: ");
+  Serial.println(recv2.framerate());
 }
 
 void timeOut() {
+	Serial.println("Timeout!");
+}
+
+void timeOut2() {
 	Serial.println("Timeout!");
 }
 
@@ -98,12 +128,21 @@ void setup() {
   pinMode(networkActivityIndicatorPin, OUTPUT);
   pinMode(statusPixelPin, OUTPUT);
 
-	recv.callbackDMX(dmxReceived);
-	recv.callbackSource(newSource);
-	recv.callbackFramerate(framerate);
-	recv.callbackTimeout(timeOut);
-	recv.begin(8822);
-	Serial.println("sACN start");
+	recv1.callbackDMX(dmxReceived);
+	recv1.callbackSource(newSource);
+	recv1.callbackFramerate(framerate);
+	recv1.callbackTimeout(timeOut);
+	recv1.begin(8822);
+	Serial.println("sACN 1 start");
+
+
+  recv2.callbackDMX(dmxReceived2);
+	recv2.callbackSource(newSource2);
+	recv2.callbackFramerate(framerate2);
+	recv2.callbackTimeout(timeOut2);
+	recv2.begin(8823);
+	Serial.println("sACN 2 start");
+
 
   pixel.begin();
   pixel.clear(); // Set all pixel colors to 'off'
@@ -117,19 +156,38 @@ void setup() {
 }
 
 void loop() {
-	recv.update();
+	recv1.update();
+  recv2.update();
   //checkForOSCMessage();
+
+  // if (received1 && received2) { 
+  //   writePixels();
+  //   received1 = false;
+  //   received2 = false;
+  // }
 }
+
+
+// void writePixels() {
+//   for (int i = 0; i < 170; i++) {
+//     pixelStrip.setPixelColor(i, pixelStrip.Color(dmxBuffer[i*3], dmxBuffer[i*3+1], dmxBuffer[i*3+2]));
+//   }
+//   for (int i = 0; i < 170; i++) {
+//     pixelStrip.setPixelColor(i+171, pixelStrip.Color(dmxBuffer2[i*3], dmxBuffer2[i*3+1], dmxBuffer2[i*3+2]));
+//   }
+  
+//   pixelStrip.show();
+// }
 
 
 void checkForOSCMessage() {
   OSCMessage msgIn;
   int s;
-  if( (s = Udp.parsePacket() ) > 0) {
+  if( (s = Udp1.parsePacket() ) > 0) {
     Serial.println("got message!");
     
     while(s--) {
-      msgIn.fill(Udp.read());
+      msgIn.fill(Udp1.read());
     }
     
     if(!msgIn.hasError()) {
@@ -177,13 +235,21 @@ void ethernetSetup() {
 	Ethernet.begin({MY_IP}, {SUBNET}, {MY_IP});
 	
 	
-	if ( Udp.begin(UDP_INCOMING_PORT) == 1 ) {
-		Serial.print("My IP address: ");
-		Serial.println(Ethernet.localIP());	
-	} 
-  else {
-		Serial.println("No ethernet");
-	}
+	// if ( Udp1.begin(UDP_INCOMING_PORT) == 1 ) {
+	// 	Serial.print("My IP address: ");
+	// 	Serial.println(Ethernet.localIP());	
+	// } 
+  // else {
+	// 	Serial.println("No ethernet");
+	// }
+
+  // if ( Udp2.begin(UDP_INCOMING_PORT+1) == 1 ) {
+	// 	Serial.print("My IP address: ");
+	// 	Serial.println(Ethernet.localIP());	
+	// } 
+  // else {
+	// 	Serial.println("No ethernet");
+	// }
 	
 	Ethernet.setRetransmissionTimeout(20);
 	Ethernet.setRetransmissionCount(1);

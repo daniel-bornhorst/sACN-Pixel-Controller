@@ -1,190 +1,235 @@
-//Ethernet
-#include <QNEthernet.h>
-using namespace qindesign::network;
-EthernetUDP Udp;
-
-#include <OSCMessage.h>
-OSCMessage msg;
-
-#include <Adafruit_NeoPixel.h>
+#include <Arduino.h>
+#include <SPI.h>
+#include <Ethernet.h>
 #include "sACN.h"
+#include "IDTools.h"
+#include <Adafruit_NeoPixel.h>
 
 
+//uint8_t mac[] = {0x90, 0xA2, 0xDA, 0x10, 0x14, 0x48}; // MAC Adress of your device
+uint8_t mac[6]; // for use with generator
+IPAddress ip(10, 32, 74, 144); // IP address of your device
+IPAddress dns(10, 32, 74, 1); // DNS address of your device
+IPAddress gateway(10, 32, 72, 1); // Gateway address of your device
+IPAddress subnet(255, 255, 252, 0); // Subnet mask of your device
 
-uint8_t mac[] = {0x90, 0xA2, 0xDA, 0x10, 0x14, 0x48}; // MAC Adress of your device
-IPAddress ip(10, 101, 1, 201); // IP address of your device
-IPAddress dns(10, 101, 1, 100); // DNS address of your device
-IPAddress gateway(10, 101, 1, 100); // Gateway address of your device
-IPAddress subnet(255, 255, 0, 0); // Subnet mask of your device
+IPAddress ipUnicast(10, 32, 74, 144); // IP Adress of your device
 
-#define MY_IP             10,32,74,144
 
-#define UDP_INCOMING_PORT 8888
+// UDP instances
+EthernetUDP sacn1;
+EthernetUDP sacn2;
+EthernetUDP sacn3;
+EthernetUDP sacn4;
 
-#define SUBNET            255,255,252,0
+// CID fd32aedc-7b94-11e7-bb31-be2e44b06b34
+// uint8_t id[16] {0xFD, 0x32, 0xAE, 0xDC, 0x7B, 0x94, 0x11, 0xE7, 0xBB, 0x31, 0xBE, 0x2E, 0x44, 0xB0, 0x6B, 0x34};
+uint8_t cid[16]; // for use with ID generator
 
-//EthernetUDP sacn;
-Receiver recv(Udp); // universe 1
+Receiver recv1(sacn1);
+Receiver recv2(sacn2);
+Receiver recv3(sacn3);
+Receiver recv4(sacn4);
 
-// Pin Definitions
-const uint8_t clock_0 = 12;
-const uint8_t latch_0 = 11;
+uint8_t recvBuffer1[512];
+uint8_t recvBuffer2[512];
+uint8_t recvBuffer3[512];
+uint8_t recvBuffer4[512];
 
-const uint8_t clock_1 = 30;
-const uint8_t latch_1 = 29;
+#define ETH_RST     5
+#define ETH_CS      10
 
-const uint8_t networkActivityIndicatorPin = 9;
-const uint8_t statusPixelPin = 23;
+#define ENET_RESET	  5
+#define ENET_CLK			14
+#define ENET_MOSI			7
+#define ENET_MISO			8
 
-uint8_t dmxBuffer[512];
+const uint8_t output_J2 = 3;
+const uint8_t output_J3 = 6;
 
-Adafruit_NeoPixel pixel(1, statusPixelPin, NEO_GRB + NEO_KHZ800);
-Adafruit_NeoPixel pixelStrip(170, clock_0, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel pixelStrip1(340, output_J2, NEO_RGB + NEO_KHZ800);
 
-void dmxReceived() {
-  recv.dmx(dmxBuffer);
+Adafruit_NeoPixel pixelStrip2(340, output_J3, NEO_RGB + NEO_KHZ800);
 
-  // uint8_t r = recv.dmx(1);
-  // uint8_t g = recv.dmx(2);
-  // uint8_t b = recv.dmx(3);
 
-  uint8_t r = dmxBuffer[0];
-  uint8_t g = dmxBuffer[1];
-  uint8_t b = dmxBuffer[2];
+void framerate1() {
+  Serial.print("Universe 1 DMX framerate ");
+  Serial.println(recv1.framerate());
+  }
+
+void framerate2() {
+  Serial.print("Universe 2 DMX framerate ");
+  Serial.println(recv2.framerate());
+  }
+
+void framerate3() {
+  Serial.print("Universe 1 DMX framerate ");
+  Serial.println(recv3.framerate());
+  }
+
+void framerate4() {
+  Serial.print("Universe 2 DMX framerate ");
+  Serial.println(recv4.framerate());
+  }
+
+void dmxReceived1() {
+  recv1.dmx(recvBuffer1);
+  Serial.println("Universe 1 new DMX received ");
+  // Serial.print("DMX 1: ");
+  // Serial.print(recv1.dmx(1));
+  // Serial.print(" DMX 2: ");
+  // Serial.println(recv1.dmx(512));
 
   for (int i = 0; i < 170; i++) {
-    pixelStrip.setPixelColor(i, pixelStrip.Color(dmxBuffer[i*3], dmxBuffer[i*3+1], dmxBuffer[i*3+2]));
+    pixelStrip1.setPixelColor(i, pixelStrip1.Color(recvBuffer1[i*3], recvBuffer1[i*3+1], recvBuffer1[i*3+2]));
   }
-  pixelStrip.show();
-
-	// Serial.println("New DMX data received ");
-	// Serial.print("DMX Slot 1: ");
-	// Serial.print(r);
-	// Serial.print(" DMX Slot 2: ");
-	// Serial.print(g);
-  // Serial.print(" DMX Slot 3: ");
-	// Serial.println(b);
-
-  pixel.setPixelColor(0, pixel.Color(r, g, b));
-  pixel.show();
+  pixelStrip1.show();
 }
 
-void newSource() {
-	Serial.print("new soure name: ");
-	Serial.println(recv.name());
+void dmxReceived2() {
+  recv2.dmx(recvBuffer2);
+  Serial.println("Universe 2 new DMX received ");
+  // Serial.print("DMX 1: ");
+  // Serial.print(recv2.dmx(1));
+  // Serial.print(" DMX 2: ");
+  // Serial.println(recv2.dmx(512));
+
+  for (int i = 0; i < 170; i++) {
+    pixelStrip1.setPixelColor(i+170, pixelStrip1.Color(recvBuffer2[i*3], recvBuffer2[i*3+1], recvBuffer2[i*3+2]));
+  }
+  pixelStrip1.show();
 }
 
-void framerate() {
-  Serial.print("Framerate fps: ");
-  Serial.println(recv.framerate());
+void dmxReceived3() {
+  recv3.dmx(recvBuffer3);
+  Serial.println("Universe 3 new DMX received ");
+  // Serial.print("DMX 1: ");
+  // Serial.print(recv3.dmx(1));
+  // Serial.print(" DMX 2: ");
+  // Serial.println(recv3.dmx(512));
+
+  for (int i = 0; i < 170; i++) {
+    pixelStrip2.setPixelColor(i, pixelStrip2.Color(recvBuffer3[i*3], recvBuffer3[i*3+1], recvBuffer3[i*3+2]));
+  }
+  pixelStrip2.show();
 }
 
-void timeOut() {
-	Serial.println("Timeout!");
+void dmxReceived4() {
+  recv4.dmx(recvBuffer4);
+  Serial.println("Universe 4 new DMX received ");
+  // Serial.print("DMX 1: ");
+  // Serial.print(recv4.dmx(1));
+  // Serial.print(" DMX 2: ");
+  // Serial.println(recv4.dmx(512));
+
+  for (int i = 0; i < 170; i++) {
+    pixelStrip2.setPixelColor(i+170, pixelStrip2.Color(recvBuffer4[i*3], recvBuffer4[i*3+1], recvBuffer4[i*3+2]));
+  }
+  pixelStrip2.show();
 }
+
+void newSource1() {
+  Serial.print("Universe 1 new soure name: ");
+  Serial.println(recv1.name());
+  }
+
+void newSource2() {
+  Serial.print("Universe 2 new soure name: ");
+  Serial.println(recv2.name());
+  }
+
+void newSource3() {
+  Serial.print("Universe 1 new soure name: ");
+  Serial.println(recv3.name());
+  }
+
+void newSource4() {
+  Serial.print("Universe 2 new soure name: ");
+  Serial.println(recv4.name());
+  }
+
+void timeOut1() {
+  Serial.println("Universe 1 Timeout!");
+  }
+
+void timeOut2() {
+  Serial.println("Universe 2 Timeout!");
+  }
+
+void timeOut3() {
+  Serial.println("Universe 1 Timeout!");
+  }
+
+void timeOut4() {
+  Serial.println("Universe 2 Timeout!");
+  }
+
+void hardreset(uint8_t pinRST) {
+    pinMode(pinRST, OUTPUT);
+    digitalWrite(pinRST, HIGH);
+    digitalWrite(pinRST, LOW);
+    delay(1);
+    digitalWrite(pinRST, HIGH);
+    delay(150);
+  }
 
 void setup() {
-	Serial.begin(9600);
-	delay(100);
+  Serial.begin(9600);
+  delay(2000);
+  
+  generateUUID(cid, micros());
+  deviceCID(cid);
+  deviceName("Arduino");
+  generateMAC(mac, micros());
 
-	ethernetSetup();
+  Serial.println("Lets try ethernet");
+  SPI.setMOSI(ENET_MOSI);
+	SPI.setMISO(ENET_MISO);
+	SPI.setSCK(ENET_CLK);
+  Ethernet.init(ETH_CS);
+  hardreset(ETH_RST);
+  Ethernet.begin(mac, ip, dns, gateway, subnet);
+  Serial.println("Ethernet YAY!");
 
-  pinMode(clock_0, OUTPUT);
-  pinMode(latch_0, OUTPUT);
+  recv1.callbackDMX(dmxReceived1);
+  recv1.callbackSource(newSource1);
+  recv1.callbackTimeout(timeOut1);
+  recv1.callbackFramerate(framerate1);
+  recv1.begin(8831);
 
-  pinMode(clock_1, OUTPUT);
-  pinMode(latch_1, OUTPUT);
+  recv2.callbackDMX(dmxReceived2);
+  recv2.callbackSource(newSource2);
+  recv2.callbackTimeout(timeOut2);
+  recv2.callbackFramerate(framerate2);
+  recv2.begin(8832);
 
-  pinMode(networkActivityIndicatorPin, OUTPUT);
-  pinMode(statusPixelPin, OUTPUT);
+  recv3.callbackDMX(dmxReceived3);
+  recv3.callbackSource(newSource3);
+  recv3.callbackTimeout(timeOut3);
+  recv3.callbackFramerate(framerate3);
+  recv3.begin(8833);
+  
+  recv4.callbackDMX(dmxReceived4);
+  recv4.callbackSource(newSource4);
+  recv4.callbackTimeout(timeOut4);
+  recv4.callbackFramerate(framerate4);
+  recv4.begin(8834);
+  Serial.println("sACN start");
 
-	recv.callbackDMX(dmxReceived);
-	recv.callbackSource(newSource);
-	recv.callbackFramerate(framerate);
-	recv.callbackTimeout(timeOut);
-	recv.begin(8822);
-	Serial.println("sACN start");
+  pixelStrip1.begin();
+  pixelStrip1.clear();
+  pixelStrip1.show();
 
-  pixel.begin();
-  pixel.clear(); // Set all pixel colors to 'off'
-  pixel.setPixelColor(0, pixel.Color(0, 0, 0));
-  pixel.show();
+  pixelStrip2.begin();
+  pixelStrip2.clear();
+  pixelStrip2.show();
 
-  pixelStrip.begin();
-  pixelStrip.clear();
-  pixelStrip.show();
-
-}
+  }
 
 void loop() {
-	recv.update();
-  //checkForOSCMessage();
-}
-
-
-void checkForOSCMessage() {
-  OSCMessage msgIn;
-  int s;
-  if( (s = Udp.parsePacket() ) > 0) {
-    Serial.println("got message!");
-    
-    while(s--) {
-      msgIn.fill(Udp.read());
-    }
-    
-    if(!msgIn.hasError()) {
-      // OSC Command response functions
-      // You can add as many callbacks here as you want
-      // msgIn.route("/reboot", rebootHandler);
-      // msgIn.route("/halt", haltHandler);
-
-      // msgIn.route("/temperature", temperatureRequestHandler);
-
-      // msgIn.route("/reset_touch", touchResetHandler);
-
-      // msgIn.route("/fan", fanControlHandler);
-      
-    }
-    else {
-      Serial.println("[OSC ERROR] --- MSG_HAS_ERROR");
-    }
+  recv1.update();
+  recv2.update();
+  recv3.update();
+  recv4.update();
   }
-}
 
-
-void ethernetSetup() {
-  //Ethernet
-	uint8_t mac[6];
-	Ethernet.macAddress(mac);  // This is informative; it retrieves, not sets
-  Serial.printf("MAC = %02x:%02x:%02x:%02x:%02x:%02x\r\n",
-		mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-	
-	Ethernet.onLinkState([](bool state) {
-		if (state) {
-      digitalWrite(networkActivityIndicatorPin, HIGH);
-			Serial.printf("[Ethernet] Link ON: %d Mbps, %s duplex, %s crossover\r\n",
-				Ethernet.linkSpeed(),
-				Ethernet.linkIsFullDuplex() ? "full" : "half",
-				Ethernet.linkIsCrossover() ? "is" : "not");
-		} 
-    else {
-      digitalWrite(networkActivityIndicatorPin, LOW);
-			Serial.printf("[Ethernet] Link OFF\r\n");
-		}
-	});
-
-
-	Ethernet.begin({MY_IP}, {SUBNET}, {MY_IP});
-	
-	
-	if ( Udp.begin(UDP_INCOMING_PORT) == 1 ) {
-		Serial.print("My IP address: ");
-		Serial.println(Ethernet.localIP());	
-	} 
-  else {
-		Serial.println("No ethernet");
-	}
-	
-	Ethernet.setRetransmissionTimeout(20);
-	Ethernet.setRetransmissionCount(1);
-}
